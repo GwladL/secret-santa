@@ -9,6 +9,7 @@ const readline = require('readline');
 
 const ROOT = process.env.SANTA_DOSSIER || __dirname;
 const b64u = (b) => Buffer.from(b).toString('base64url');
+const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 function lire(nom) {
@@ -96,6 +97,7 @@ async function main() {
   const dossier = path.join(ROOT, 'docs', 't');
   fs.rmSync(dossier, { recursive: true, force: true });
   fs.rmSync(path.join(ROOT, 'docs', 'tirage.json'), { force: true });
+  for (const n of noms) fs.rmSync(path.join(ROOT, 'docs', slug(n)), { recursive: true, force: true });
   fs.mkdirSync(dossier, { recursive: true });
   const base = `https://${utilisateur}.github.io/${depot}/`;
   const lignes = [];
@@ -106,6 +108,8 @@ async function main() {
     const ct = Buffer.concat([c.update(JSON.stringify({ noms, moi: nom, tire: paires[nom] }), 'utf8'), c.final(), c.getAuthTag()]);
     fs.writeFileSync(path.join(dossier, id + '.json'), JSON.stringify({ iv: b64u(iv), ct: b64u(ct) }));
     lignes.push({ nom, id, cle });
+    fs.mkdirSync(path.join(ROOT, 'docs', slug(nom)), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'docs', slug(nom), 'index.html'), `<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Secret Santa</title>\n<script>location.replace('../?p=${id}'+location.hash);</script></head>\n<body><noscript>Active JavaScript pour ouvrir ta carte.</noscript></body></html>\n`);
     // Relecture depuis le disque
     const obj = JSON.parse(fs.readFileSync(path.join(dossier, id + '.json'), 'utf8'));
     const buf = Buffer.from(obj.ct, 'base64url');
@@ -119,7 +123,7 @@ async function main() {
   const cS = crypto.createCipheriv('aes-256-gcm', cleS, ivS);
   const ctS = Buffer.concat([cS.update(JSON.stringify({ noms, paires }), 'utf8'), cS.final(), cS.getAuthTag()]);
   fs.writeFileSync(path.join(ROOT, 'docs', 'tirage.json'), JSON.stringify({ iv: b64u(ivS), ct: b64u(ctS) }));
-  fs.writeFileSync(fLien, 'SECOURS (liste de tous les prénoms, à ne pas diffuser) : ' + base + '#' + b64u(cleS) + '\n\n' + lignes.map((l) => `${l.nom} : ${base}?p=${l.id}#${b64u(l.cle)}`).join('\n') + '\n');
+  fs.writeFileSync(fLien, 'SECOURS (liste de tous les prénoms, à ne pas diffuser) : ' + base + '#' + b64u(cleS) + '\n\n' + lignes.map((l) => `${l.nom} : ${base}${slug(l.nom)}/#${b64u(l.cle)}`).join('\n') + '\n');
 
   console.log('OK : tirage en boucle vérifié (aucun tirage mutuel, aucune exclusion).');
   console.log('Le résultat n\'est affiché nulle part. Un lien personnel par participant est dans liens.txt');
